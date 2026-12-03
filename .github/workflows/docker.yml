@@ -1,11 +1,16 @@
-name: Publicar imagen en Docker Hub
+name: Build, push y deploy
 
 on:
   push:
     branches: [main]
+  workflow_dispatch: {}
+
+env:
+  IMAGE_NAME: aguafix-api
 
 jobs:
   docker:
+    name: Construir y publicar en Docker Hub
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -17,9 +22,37 @@ jobs:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Construir y publicar imagen
+      - name: Construir y publicar imagen (latest)
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          tags: ${{ secrets.DOCKER_USER }}/aguafix-api:latest
+          tags: |
+            ${{ secrets.DOCKER_USER }}/${{ env.IMAGE_NAME }}:latest
+            ${{ secrets.DOCKER_USER }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
+
+  deploy:
+    name: Desplegar en EC2
+    needs: docker
+    runs-on: ubuntu-latest
+    env:
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+    steps:
+      - name: Aviso si aun no hay servidor
+        if: env.EC2_HOST == ''
+        run: echo "::warning::El secret EC2_HOST esta vacio; se publico la imagen pero no se desplego."
+
+      - name: docker compose pull && up -d por SSH
+        if: env.EC2_HOST != ''
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            set -e
+            cd /home/ubuntu/aguafix
+            docker compose pull
+            docker compose up -d
+            docker image prune -f
+            docker compose ps

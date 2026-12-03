@@ -21,4 +21,12 @@ export class UsersRepository {
   findByEmail(email: string): Promise<User | null> {
     return this.userOrmRepository.findOne({ where: { email } });
   }
+
+  // Lista de usuarios con su foto; nunca regresa el password
+  findAll(): Promise<Omit<User, 'password'>[]> {
+    return this.userOrmRepository.find({
+      select: ['id', 'name', 'email', 'isNotificationEnabled', 'photoUrl'],
+      order: { id: 'DESC' },
+    });
+  }
 }

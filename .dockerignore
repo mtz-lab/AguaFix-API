@@ -1,5 +1,15 @@
+# Minimo pedido en la practica
 .env
 compose.yaml
 node_modules
 dist
 .git
+
+# Extras: secretos, CI y archivos que no necesita la imagen
+.env.*
+!.env.example
+.github
+.vscode
+bruno-collection
+*.pem
+*.log

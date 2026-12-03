@@ -1,25 +1,37 @@
+# API + PostgreSQL usando la imagen publicada en Docker Hub.
+# En la EC2, Terraform crea este archivo y el .env con los valores reales;
+# GitHub Actions solo ejecuta: docker compose pull && docker compose up -d
 services:
   api:
-    image: m82418/aguafix-api:latest
+    image: ${DOCKER_IMAGE:-m82418/aguafix-api}:latest
+    container_name: aguafix-api
+    restart: unless-stopped
     env_file: .env
     environment:
       DB_HOST: db
       DB_PORT: 5432
+      PORT: 3000
     ports:
-      - "3000:3000"
+      - "${API_PUBLIC_PORT:-3000}:3000"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:16-alpine
+    container_name: aguafix-db
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
-    ports:
-      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
 volumes:
   pgdata:

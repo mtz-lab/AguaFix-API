@@ -16,4 +16,7 @@ export class User {
 
   @Column({ type: 'boolean', default: false, name: 'is_notification_enabled' })
   isNotificationEnabled: boolean;
+
+  @Column({ type: 'varchar', name: 'photo_url', nullable: true })
+  photoUrl: string | null;
 }

@@ -18,9 +18,12 @@ export const envs = {
   mailFrom: env.get('MAIL_FROM').required().asString(),
 
   maintenanceCrewEmail: env.get('MAINTENANCE_CREW_EMAIL').required().asString(),
-  
+
   awsRegion: env.get('AWS_REGION').required().asString(),
-  awsAccessKeyId: env.get('AWS_ACCESS_KEY_ID').required().asString(),
-  awsSecretAccessKey: env.get('AWS_SECRET_ACCESS_KEY').required().asString(),
   awsBucketName: env.get('AWS_BUCKET_NAME').required().asString(),
+  // Opcionales: en la EC2 NO se usan llaves, se usa el rol de la instancia (IAM).
+  // Solo hacen falta para correr la API en tu computadora.
+  awsAccessKeyId: env.get('AWS_ACCESS_KEY_ID').asString(),
+  awsSecretAccessKey: env.get('AWS_SECRET_ACCESS_KEY').asString(),
+  awsSessionToken: env.get('AWS_SESSION_TOKEN').asString(),
 };

@@ -11,6 +11,8 @@ cuadrilla de mantenimiento.
 - `env-var` + `dotenv` para variables de entorno (`src/config/envs.ts`)
 - `bcryptjs` para hash de contrasenas
 - `nodemailer` para el envio de correo
+- `@aws-sdk/client-s3` para las fotos en S3
+- Docker (node:22-alpine) + Docker Hub + GitHub Actions (auto despliegue en EC2)
 
 ## Estructura
 
@@ -47,71 +49,47 @@ src/
 bruno-collection/        -> coleccion de Bruno con los 4 endpoints
 ```
 
-## 1. Requisitos previos
-
-- Node.js 20+ y npm
-- PostgreSQL corriendo localmente (o Docker) con una base de datos creada,
-  por ejemplo `water_leaks_db`
-- Una cuenta de correo para pruebas. Con Gmail necesitas generar una
-  "contrasena de aplicacion" (Google Account > Seguridad > Verificacion en
-  dos pasos > Contrasenas de aplicaciones). No funciona tu password normal.
-
-## 2. Instalacion
+## 1. Correr en local (desarrollo)
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env      # llena DB, correo y S3 (en local si van las llaves de AWS)
+npm run start:dev         # http://localhost:3000  (las migraciones corren solas al arrancar)
 ```
 
-Edita `.env` con tus datos reales de PostgreSQL y de correo.
+## 2. Endpoints
 
-## 3. Migraciones (synchronize: false)
+| Metodo | Ruta            | Body                                    | Descripcion |
+|--------|-----------------|-----------------------------------------|-------------|
+| GET    | /               | -                                       | Estado y version de la API |
+| POST   | /auth/register  | JSON o multipart (`photo` opcional)     | Registra usuario; la foto de perfil se sube a S3 |
+| POST   | /auth/login     | `{ email, password }`                   | Valida credenciales (`BadRequestException` si son invalidas) |
+| GET    | /users          | -                                       | Lista usuarios con su foto (sin password) |
+| POST   | /reports        | multipart con `photo` (obligatoria)     | Crea reporte, sube la foto a S3 y manda correo a la cuadrilla |
+| GET    | /reports        | -                                       | Lista reportes con su foto |
 
-Las tablas NO se crean solas: se crean corriendo la migracion.
+## 3. Docker
 
 ```bash
-# corre la migracion incluida (crea SYSTEM_USER y WATER_REPORT)
-npm run migration:run
-
-# si en el futuro cambias una entidad y quieres generar una migracion nueva:
-npm run migration:generate -- src/database/migrations/NombreDeLaMigracion
+docker build -t m82418/aguafix-api .
+docker push m82418/aguafix-api:latest
+docker compose up -d       # API + PostgreSQL con la imagen de Docker Hub (lee el .env)
 ```
 
-## 4. Levantar la API
+## 4. Auto despliegue (GitHub Actions)
 
-```bash
-npm run start:dev
-```
+`.github/workflows/docker.yml` corre en cada push a `main`:
 
-Por defecto queda en `http://localhost:3000`.
+1. Login en Docker Hub, build y push de `<usuario>/aguafix-api:latest`.
+2. SSH a la EC2 y `docker compose pull && docker compose up -d`.
 
-## 5. Probar con Bruno
+Secrets (Settings > Secrets and variables > Actions):
 
-1. Abre Bruno > "Open Collection" y selecciona la carpeta `bruno-collection/`.
-2. Selecciona el environment `local` (ya trae `baseUrl = http://localhost:3000`).
-3. Prueba en este orden:
-   - `auth/Registrar usuario` (POST /auth/register)
-   - `auth/Login` (POST /auth/login) — si cambias la contrasena en el body,
-     te debe regresar un `BadRequestException` con mensaje claro.
-   - `reports/Crear reporte` (POST /reports) — guarda el reporte y dispara
-     el correo a `MAINTENANCE_CREW_EMAIL`.
-   - `reports/Listar reportes` (GET /reports)
+| Secret            | Valor |
+|-------------------|-------|
+| `DOCKER_USER`     | usuario de Docker Hub |
+| `DOCKER_PASSWORD` | Access Token de Docker Hub |
+| `EC2_HOST`        | hostname de No-IP (ej. `aguafix-equipo1.ddns.net`) |
+| `EC2_SSH_KEY`     | salida de `terraform output -raw ssh_private_key` |
 
-## 6. Endpoints
-
-| Metodo | Ruta            | Body                  | Descripcion                              |
-|--------|-----------------|-----------------------|-------------------------------------------|
-| POST   | /reports        | CreateReportDto        | Crea el reporte y envia correo a la cuadrilla |
-| GET    | /reports        | -                      | Lista todos los reportes                  |
-| POST   | /auth/register  | CreateUserDto           | Registra un usuario (password hasheado)   |
-| POST   | /auth/login     | LoginDto (email, password) | Valida credenciales; si son invalidas lanza `BadRequestException` |
-
-## Notas para el video de entrega
-
-Buena secuencia para grabar:
-1. Mostrar `.env` (sin exponer credenciales reales si vas a subir el repo publico).
-2. `npm run migration:run` mostrando que crea las tablas en PostgreSQL (pgAdmin o psql).
-3. `npm run start:dev` levantando la API.
-4. Bruno: `auth/Registrar usuario`, luego `auth/Login` (caso exitoso y caso con password incorrecto).
-5. Bruno: `reports/Crear reporte` mostrando el 201 y luego el correo recibido (bandeja de la cuadrilla).
-6. Bruno: `reports/Listar reportes` mostrando el reporte guardado.
+La infraestructura (EC2, S3, security group, No-IP) esta en el repo de Terraform.

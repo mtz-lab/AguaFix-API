@@ -1,4 +1,15 @@
+# Dependencias y build
 node_modules
 dist
+
+# Secretos (NUNCA al repo)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Editor / varios
 .vscode
+*.log
+.DS_Store
